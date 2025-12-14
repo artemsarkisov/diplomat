@@ -26,8 +26,8 @@ export class SlackHandler {
    */
   private registerHandlers(): void {
     // Handle /diplomat slash command
-    this.app.command("/diplomat", async ({ command, ack, say }) => {
-      await this.handleDiplomatCommand({ command, ack, say });
+    this.app.command("/diplomat", async ({ command, ack, respond }) => {
+      await this.handleDiplomatCommand({ command, ack, respond });
     });
 
     // Handle message shortcuts (message actions)
@@ -43,11 +43,11 @@ export class SlackHandler {
   private async handleDiplomatCommand({
     command,
     ack,
-    say,
+    respond,
   }: {
     command: any;
     ack: any;
-    say: any;
+    respond: any;
   }): Promise<void> {
 
     try {
@@ -57,7 +57,7 @@ export class SlackHandler {
       const userMessage = command.text.trim();
 
       if (!userMessage) {
-        await say({
+        await respond({
           text: "Please provide a message to rewrite. Usage: `/diplomat [your message]`",
           response_type: "ephemeral",
         });
@@ -65,7 +65,7 @@ export class SlackHandler {
       }
 
       // Show a loading message
-      await say({
+      await respond({
         text: "✨ Reformulating your message...",
         response_type: "ephemeral",
       });
@@ -78,40 +78,13 @@ export class SlackHandler {
       );
 
       // Send the reformulated message back to the user
-      await say({
-        blocks: [
-          {
-            type: "section",
-            text: {
-              type: "mrkdwn",
-              text: "*Original:*\n" + userMessage,
-            },
-          },
-          {
-            type: "divider",
-          },
-          {
-            type: "section",
-            text: {
-              type: "mrkdwn",
-              text: "*Reformulated:*\n" + reformulatedMessage,
-            },
-          },
-          {
-            type: "context",
-            elements: [
-              {
-                type: "mrkdwn",
-                text: `_Powered by ${this.llmProvider.name}_`,
-              },
-            ],
-          },
-        ],
+      await respond({
+        text: `*Original:*\n${userMessage}\n\n*Reformulated:*\n${reformulatedMessage}\n\n_Powered by ${this.llmProvider.name}_`,
         response_type: "ephemeral",
       });
     } catch (error) {
       console.error("Error handling /diplomat command:", error);
-      await say({
+      await respond({
         text: `❌ Failed to reformulate message: ${error}`,
         response_type: "ephemeral",
       });
@@ -135,22 +108,31 @@ export class SlackHandler {
       // Acknowledge the shortcut request
       await ack();
 
-      const messageText = (shortcut as any).message?.text;
+      const messageText = shortcut.message?.text;
+      const channelId = shortcut.channel?.id;
+      const userId = shortcut.user?.id;
 
       if (!messageText) {
         // Send ephemeral message if no text found
-        await client.chat.postEphemeral({
-          channel: shortcut.channel.id,
-          user: shortcut.user.id,
-          text: "Could not extract message text.",
-        });
+        if (channelId && userId) {
+          await client.chat.postEphemeral({
+            channel: channelId,
+            user: userId,
+            text: "Could not extract message text.",
+          });
+        }
+        return;
+      }
+
+      if (!channelId || !userId) {
+        console.error("Missing channel or user ID in shortcut");
         return;
       }
 
       // Send a loading message
       await client.chat.postEphemeral({
-        channel: shortcut.channel.id,
-        user: shortcut.user.id,
+        channel: channelId,
+        user: userId,
         text: "✨ Reformulating your message...",
       });
 
@@ -163,44 +145,26 @@ export class SlackHandler {
 
       // Send the reformulated message back to the user
       await client.chat.postEphemeral({
-        channel: shortcut.channel.id,
-        user: shortcut.user.id,
-        blocks: [
-          {
-            type: "section",
-            text: {
-              type: "mrkdwn",
-              text: "*Original:*\n" + messageText,
-            },
-          },
-          {
-            type: "divider",
-          },
-          {
-            type: "section",
-            text: {
-              type: "mrkdwn",
-              text: "*Reformulated:*\n" + reformulatedMessage,
-            },
-          },
-          {
-            type: "context",
-            elements: [
-              {
-                type: "mrkdwn",
-                text: `_Powered by ${this.llmProvider.name}_`,
-              },
-            ],
-          },
-        ],
+        channel: channelId,
+        user: userId,
+        text: `*Original:*\n${messageText}\n\n*Reformulated:*\n${reformulatedMessage}\n\n_Powered by ${this.llmProvider.name}_`,
       });
     } catch (error) {
       console.error("Error handling message shortcut:", error);
-      await client.chat.postEphemeral({
-        channel: shortcut.channel.id,
-        user: shortcut.user.id,
-        text: `❌ Failed to reformulate message: ${error}`,
-      });
+      const channelId = shortcut.channel?.id;
+      const userId = shortcut.user?.id;
+
+      if (channelId && userId) {
+        try {
+          await client.chat.postEphemeral({
+            channel: channelId,
+            user: userId,
+            text: `❌ Failed to reformulate message: ${error}`,
+          });
+        } catch (sendError) {
+          console.error("Failed to send error message:", sendError);
+        }
+      }
     }
   }
 }
