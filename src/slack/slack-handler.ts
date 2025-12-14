@@ -1,4 +1,4 @@
-import { App, SlackCommandMiddlewareArgs, SlackShortcutMiddlewareArgs } from "@slack/bolt";
+import { App } from "@slack/bolt";
 import { LLMProvider } from "../llm";
 import { SystemPromptManager } from "../prompt/system-prompt";
 
@@ -26,23 +26,29 @@ export class SlackHandler {
    */
   private registerHandlers(): void {
     // Handle /diplomat slash command
-    this.app.command("/diplomat", this.handleDiplomatCommand.bind(this));
+    this.app.command("/diplomat", async ({ command, ack, say }) => {
+      await this.handleDiplomatCommand({ command, ack, say });
+    });
 
     // Handle message shortcuts (message actions)
-    this.app.shortcut(
-      "rewrite_with_diplomat",
-      this.handleMessageShortcut.bind(this)
-    );
+    this.app.shortcut("rewrite_with_diplomat", async ({ shortcut, ack, client }) => {
+      await this.handleMessageShortcut({ shortcut, ack, client });
+    });
   }
 
   /**
    * Handle the /diplomat slash command
    * Usage: /diplomat [message to rewrite]
    */
-  private async handleDiplomatCommand(
-    args: SlackCommandMiddlewareArgs & { command: any; ack: any; say: any }
-  ): Promise<void> {
-    const { command, ack, say } = args;
+  private async handleDiplomatCommand({
+    command,
+    ack,
+    say,
+  }: {
+    command: any;
+    ack: any;
+    say: any;
+  }): Promise<void> {
 
     try {
       // Acknowledge the command immediately
@@ -115,10 +121,15 @@ export class SlackHandler {
   /**
    * Handle the message shortcut (right-click on message -> "Rewrite with Diplomat")
    */
-  private async handleMessageShortcut(
-    args: SlackShortcutMiddlewareArgs & { shortcut: any; ack: any; client: any }
-  ): Promise<void> {
-    const { shortcut, ack, client } = args;
+  private async handleMessageShortcut({
+    shortcut,
+    ack,
+    client,
+  }: {
+    shortcut: any;
+    ack: any;
+    client: any;
+  }): Promise<void> {
 
     try {
       // Acknowledge the shortcut request
