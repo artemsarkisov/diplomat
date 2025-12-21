@@ -22,6 +22,7 @@ export interface AppConfig {
     openaiApiKey?: string;
     anthropicApiKey?: string;
     googleApiKey?: string;
+    openrouterApiKey?: string;
     maxTokens: number;
     temperature: number;
   };
@@ -47,7 +48,9 @@ export function loadConfig(): AppConfig {
 
   // Determine default model based on available API keys
   let defaultModel: LLMModel;
-  if (process.env.ANTHROPIC_API_KEY) {
+  if (process.env.OPENROUTER_API_KEY) {
+    defaultModel = LLMModel.OPENROUTER_CLAUDE_SONNET;
+  } else if (process.env.ANTHROPIC_API_KEY) {
     defaultModel = LLMModel.ANTHROPIC_CLAUDE_SONNET;
   } else if (process.env.OPENAI_API_KEY) {
     defaultModel = LLMModel.OPENAI_GPT_4;
@@ -55,7 +58,7 @@ export function loadConfig(): AppConfig {
     defaultModel = LLMModel.GOOGLE_GEMINI_PRO;
   } else {
     throw new Error(
-      "At least one LLM API key must be provided (OPENAI_API_KEY, ANTHROPIC_API_KEY, or GOOGLE_API_KEY)"
+      "At least one LLM API key must be provided (OPENROUTER_API_KEY, OPENAI_API_KEY, ANTHROPIC_API_KEY, or GOOGLE_API_KEY)"
     );
   }
 
@@ -76,6 +79,7 @@ export function loadConfig(): AppConfig {
       openaiApiKey: process.env.OPENAI_API_KEY,
       anthropicApiKey: process.env.ANTHROPIC_API_KEY,
       googleApiKey: process.env.GOOGLE_API_KEY,
+      openrouterApiKey: process.env.OPENROUTER_API_KEY,
       maxTokens: parseInt(process.env.MAX_TOKENS || "1000", 10),
       temperature: parseFloat(process.env.TEMPERATURE || "0.7"),
     },
@@ -89,7 +93,13 @@ export function getApiKeyForModel(
   config: AppConfig,
   model: LLMModel
 ): string {
-  if (model.startsWith("gpt-")) {
+  // Check if it's an OpenRouter model (contains "/")
+  if (model.includes("/")) {
+    if (!config.llm.openrouterApiKey) {
+      throw new Error("OpenRouter API key not configured");
+    }
+    return config.llm.openrouterApiKey;
+  } else if (model.startsWith("gpt-")) {
     if (!config.llm.openaiApiKey) {
       throw new Error("OpenAI API key not configured");
     }

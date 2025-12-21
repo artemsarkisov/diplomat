@@ -22,7 +22,12 @@ export interface LLMProvider {
 export enum LLMModel {
   OPENAI_GPT_4 = "gpt-4-turbo-preview",
   ANTHROPIC_CLAUDE_SONNET = "claude-sonnet-4-5-20250929",
-  GOOGLE_GEMINI_PRO = "gemini-1.5-pro"
+  GOOGLE_GEMINI_PRO = "gemini-1.5-pro",
+
+  // OpenRouter models - you can add any model from https://openrouter.ai/models
+  OPENROUTER_CLAUDE_SONNET = "anthropic/claude-sonnet-4.5",
+  OPENROUTER_GPT_4 = "openai/gpt-4-turbo",
+  OPENROUTER_GEMINI_PRO = "google/gemini-pro-1.5",
 }
 
 /**

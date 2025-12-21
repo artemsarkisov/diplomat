@@ -2,6 +2,7 @@
 import { OpenAIProvider } from "./openai-provider";
 import { AnthropicProvider } from "./anthropic-provider";
 import { GoogleProvider } from "./google-provider";
+import { OpenRouterProvider } from "./openrouter-provider";
 
 /**
  * Factory to create LLM providers based on model configuration
@@ -13,7 +14,10 @@ export class LLMProviderFactory {
   static createProvider(config: LLMConfig): LLMProvider {
     const model = config.model;
 
-    if (model.startsWith("gpt-")) {
+    // Check if it's an OpenRouter model (contains "/")
+    if (model.includes("/")) {
+      return new OpenRouterProvider(config);
+    } else if (model.startsWith("gpt-")) {
       return new OpenAIProvider(config);
     } else if (model.startsWith("claude-")) {
       return new AnthropicProvider(config);

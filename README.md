@@ -4,11 +4,12 @@
 
 ## Features
 
-- 🤖 **Multi-LLM Support**: Works with OpenAI GPT-4, Anthropic Claude, and Google Gemini
+- 🤖 **Multi-LLM Support**: Works with OpenAI GPT-4, Anthropic Claude, Google Gemini, and 200+ models via OpenRouter
 - ⚡ **Slack Native**: Integrates directly into Slack via slash commands and message actions
 - 📝 **Professional Rewriting**: Optimized system prompt for workplace communication
 - 🎯 **Context Preservation**: Maintains original meaning while improving tone and structure
 - ⚙️ **Customizable**: Adjustable system prompt and model selection
+- 🔌 **OpenRouter Integration**: Access any model with a single API key
 
 ## How It Works
 
@@ -31,6 +32,7 @@ Diplomat helps you:
 - Node.js 18+ and npm
 - A Slack workspace where you can install apps
 - API key for at least one LLM provider:
+  - [OpenRouter](https://openrouter.ai/) (Recommended - access 200+ models with one key)
   - [Anthropic Claude](https://console.anthropic.com/)
   - [OpenAI GPT](https://platform.openai.com/)
   - [Google Gemini](https://ai.google.dev/)
@@ -117,6 +119,10 @@ SLACK_SIGNING_SECRET=your-signing-secret
 SLACK_APP_TOKEN=xapp-your-app-token
 
 # At least one LLM API key is required
+# Option 1: Use OpenRouter (recommended - access to all models with one key)
+OPENROUTER_API_KEY=your-openrouter-api-key
+
+# Option 2: Use direct providers
 ANTHROPIC_API_KEY=your-anthropic-api-key
 OPENAI_API_KEY=your-openai-api-key
 GOOGLE_API_KEY=your-google-api-key
@@ -131,9 +137,45 @@ TEMPERATURE=0.7
 
 ### Supported Models
 
+#### Direct Providers
 - **OpenAI**: `gpt-4-turbo-preview`
 - **Anthropic**: `claude-sonnet-4-5-20250929`
 - **Google**: `gemini-1.5-pro`
+
+#### OpenRouter Models
+OpenRouter provides access to 200+ models through a single API key. Some popular options:
+- **Anthropic**: `anthropic/claude-sonnet-4.5`
+- **OpenAI**: `openai/gpt-4-turbo`
+- **Google**: `google/gemini-pro-1.5`
+- **Meta**: `meta-llama/llama-3.3-70b-instruct`
+- **Mistral**: `mistralai/mistral-large`
+- **And many more**: See [openrouter.ai/models](https://openrouter.ai/models) for the full list
+
+#### Using OpenRouter
+
+1. **Get an API key** from [openrouter.ai](https://openrouter.ai/)
+2. **Add your key** to `.env`:
+   ```bash
+   OPENROUTER_API_KEY=sk-or-v1-your-key-here
+   ```
+3. **Choose a model** from [openrouter.ai/models](https://openrouter.ai/models)
+4. **Add it to** `src/llm/types.ts`:
+   ```typescript
+   export enum LLMModel {
+     // ... existing models ...
+     OPENROUTER_YOUR_MODEL = "provider/model-name",
+   }
+   ```
+5. **Set as default** in `.env`:
+   ```bash
+   DEFAULT_MODEL=provider/model-name
+   ```
+
+**Benefits of OpenRouter:**
+- Single API key for all models
+- Automatic failover between providers
+- Pay-as-you-go pricing
+- No need to manage multiple API keys
 
 ## Usage
 
@@ -180,6 +222,7 @@ src/
 │   ├── openai-provider.ts
 │   ├── anthropic-provider.ts
 │   ├── google-provider.ts
+│   ├── openrouter-provider.ts
 │   └── provider-factory.ts
 ├── prompt/          # System prompt management
 │   └── system-prompt.ts
@@ -212,7 +255,12 @@ The full system prompt can be found in `src/prompt/system-prompt.ts`.
 - Check that `.env` file is in the project root
 
 **"At least one LLM API key must be provided"**
-- Add at least one of: `OPENAI_API_KEY`, `ANTHROPIC_API_KEY`, or `GOOGLE_API_KEY`
+- Add at least one of: `OPENROUTER_API_KEY`, `OPENAI_API_KEY`, `ANTHROPIC_API_KEY`, or `GOOGLE_API_KEY`
+
+**"OpenRouter API key not configured"**
+- Ensure `OPENROUTER_API_KEY` is set in `.env`
+- Verify the key starts with `sk-or-v1-`
+- Check that your OpenRouter account has credits
 
 **Slack commands not responding:**
 - Verify Socket Mode is enabled
@@ -223,7 +271,14 @@ The full system prompt can be found in `src/prompt/system-prompt.ts`.
 **LLM errors:**
 - Verify API keys are valid and have sufficient credits
 - Check rate limits on your LLM provider account
+- For OpenRouter: check [openrouter.ai/activity](https://openrouter.ai/activity) for detailed error logs
 - Review logs for specific error messages
+
+**Model not found or unsupported:**
+- Verify the model name matches exactly (case-sensitive)
+- For OpenRouter models, ensure the format is `provider/model-name` (with a `/`)
+- Check [openrouter.ai/models](https://openrouter.ai/models) for available models
+- Ensure the model is added to `LLMModel` enum in `src/llm/types.ts`
 
 ## Future Enhancements (V2+)
 
