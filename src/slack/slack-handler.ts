@@ -51,10 +51,13 @@ export class SlackHandler {
   }): Promise<void> {
 
     try {
+      console.log(`[/diplomat] Command received from user ${command.user_id}`);
+
       // Acknowledge the command immediately
       await ack();
 
       const userMessage = command.text.trim();
+      console.log(`[/diplomat] Message: "${userMessage}"`);
 
       if (!userMessage) {
         await respond({
@@ -71,19 +74,24 @@ export class SlackHandler {
       });
 
       // Get the reformulated message from the LLM
+      console.log(`[/diplomat] Calling LLM provider: ${this.llmProvider.name}`);
+      const startTime = Date.now();
       const systemPrompt = this.promptManager.getPrompt();
       const reformulatedMessage = await this.llmProvider.generateResponse(
         systemPrompt,
         userMessage
       );
+      const duration = Date.now() - startTime;
+      console.log(`[/diplomat] LLM response received (${duration}ms)`);
 
       // Send the reformulated message back to the user
       await respond({
         text: `*Original:*\n${userMessage}\n\n*Reformulated:*\n${reformulatedMessage}\n\n_Powered by ${this.llmProvider.name}_`,
         response_type: "ephemeral",
       });
+      console.log(`[/diplomat] Response sent to user`);
     } catch (error) {
-      console.error("Error handling /diplomat command:", error);
+      console.error("[/diplomat] Error handling command:", error);
       await respond({
         text: `❌ Failed to reformulate message: ${error}`,
         response_type: "ephemeral",

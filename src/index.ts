@@ -17,13 +17,24 @@ async function main() {
     console.log(`  - Default model: ${config.llm.defaultModel}`);
     console.log(`  - Port: ${config.slack.port}`);
 
-    // Initialize Slack app
+    // Initialize Slack app with error handling
     const slackApp = new App({
       token: config.slack.botToken,
       signingSecret: config.slack.signingSecret,
       socketMode: true,
       appToken: config.slack.appToken,
       port: config.slack.port,
+      // Add custom error handler to prevent crashes
+      customRoutes: [],
+    });
+
+    // Handle Socket Mode errors gracefully
+    slackApp.error(async (error) => {
+      console.error("[Slack] Error occurred:", error.code, error.message);
+      // Don't crash the app on socket errors
+      if (error.code === 'slack_webapi_platform_error') {
+        console.log("[Slack] Platform error - continuing operation");
+      }
     });
 
     console.log("✓ Slack app initialized");
@@ -70,6 +81,26 @@ process.on("SIGINT", () => {
 process.on("SIGTERM", () => {
   console.log("\n👋 Shutting down Diplomat...");
   process.exit(0);
+});
+
+// Handle uncaught exceptions (including Socket Mode state machine errors)
+process.on("uncaughtException", (error) => {
+  console.error("[Process] Uncaught exception:", error.message);
+  // Don't crash on Socket Mode state machine errors
+  if (error.message.includes("Unhandled event") && error.message.includes("websocket")) {
+    console.log("[Process] Socket Mode reconnection error caught - continuing operation");
+    return;
+  }
+  // For other uncaught exceptions, log and exit
+  console.error("[Process] Fatal error - shutting down");
+  process.exit(1);
+});
+
+// Handle unhandled promise rejections
+process.on("unhandledRejection", (reason, promise) => {
+  console.error("[Process] Unhandled promise rejection at:", promise, "reason:", reason);
+  // Don't crash on minor rejections
+  console.log("[Process] Continuing operation despite rejection");
 });
 
 // Start the application
