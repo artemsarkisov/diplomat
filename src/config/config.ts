@@ -23,6 +23,10 @@ export interface AppConfig {
     anthropicApiKey?: string;
     googleApiKey?: string;
     openrouterApiKey?: string;
+    xaiApiKey?: string;
+    mistralApiKey?: string;
+    deepseekApiKey?: string;
+    minimaxApiKey?: string;
     maxTokens: number;
     temperature: number;
   };
@@ -47,6 +51,7 @@ export function loadConfig(): AppConfig {
   }
 
   // Determine default model based on available API keys
+  // Priority: OpenRouter (preferred) > Anthropic > OpenAI > Google > xAI > Mistral > DeepSeek > MiniMax
   let defaultModel: LLMModel;
   if (process.env.OPENROUTER_API_KEY) {
     defaultModel = LLMModel.OPENROUTER_CLAUDE_SONNET;
@@ -56,9 +61,17 @@ export function loadConfig(): AppConfig {
     defaultModel = LLMModel.OPENAI_GPT_4;
   } else if (process.env.GOOGLE_API_KEY) {
     defaultModel = LLMModel.GOOGLE_GEMINI_PRO;
+  } else if (process.env.XAI_API_KEY) {
+    defaultModel = LLMModel.XAI_GROK_2;
+  } else if (process.env.MISTRAL_API_KEY) {
+    defaultModel = LLMModel.MISTRAL_LARGE;
+  } else if (process.env.DEEPSEEK_API_KEY) {
+    defaultModel = LLMModel.DEEPSEEK_CHAT;
+  } else if (process.env.MINIMAX_API_KEY) {
+    defaultModel = LLMModel.MINIMAX_ABAB6_5;
   } else {
     throw new Error(
-      "At least one LLM API key must be provided (OPENROUTER_API_KEY, OPENAI_API_KEY, ANTHROPIC_API_KEY, or GOOGLE_API_KEY)"
+      "At least one LLM API key must be provided (OPENROUTER_API_KEY, ANTHROPIC_API_KEY, OPENAI_API_KEY, GOOGLE_API_KEY, XAI_API_KEY, MISTRAL_API_KEY, DEEPSEEK_API_KEY, or MINIMAX_API_KEY)"
     );
   }
 
@@ -80,6 +93,10 @@ export function loadConfig(): AppConfig {
       anthropicApiKey: process.env.ANTHROPIC_API_KEY,
       googleApiKey: process.env.GOOGLE_API_KEY,
       openrouterApiKey: process.env.OPENROUTER_API_KEY,
+      xaiApiKey: process.env.XAI_API_KEY,
+      mistralApiKey: process.env.MISTRAL_API_KEY,
+      deepseekApiKey: process.env.DEEPSEEK_API_KEY,
+      minimaxApiKey: process.env.MINIMAX_API_KEY,
       maxTokens: parseInt(process.env.MAX_TOKENS || "1000", 10),
       temperature: parseFloat(process.env.TEMPERATURE || "0.7"),
     },
@@ -114,6 +131,26 @@ export function getApiKeyForModel(
       throw new Error("Google API key not configured");
     }
     return config.llm.googleApiKey;
+  } else if (model.startsWith("grok-")) {
+    if (!config.llm.xaiApiKey) {
+      throw new Error("xAI API key not configured");
+    }
+    return config.llm.xaiApiKey;
+  } else if (model.startsWith("mistral-")) {
+    if (!config.llm.mistralApiKey) {
+      throw new Error("Mistral API key not configured");
+    }
+    return config.llm.mistralApiKey;
+  } else if (model.startsWith("deepseek-")) {
+    if (!config.llm.deepseekApiKey) {
+      throw new Error("DeepSeek API key not configured");
+    }
+    return config.llm.deepseekApiKey;
+  } else if (model.startsWith("abab")) {
+    if (!config.llm.minimaxApiKey) {
+      throw new Error("MiniMax API key not configured");
+    }
+    return config.llm.minimaxApiKey;
   }
 
   throw new Error(`Unknown model: ${model}`);

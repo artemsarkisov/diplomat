@@ -4,7 +4,7 @@
 
 ## Features
 
-- 🤖 **Multi-LLM Support**: Works with OpenAI GPT-4, Anthropic Claude, Google Gemini, and 200+ models via OpenRouter
+- 🤖 **Multi-LLM Support**: Works with OpenAI, Anthropic, Google, xAI, Mistral, DeepSeek, MiniMax, and 200+ models via OpenRouter
 - ⚡ **Slack Native**: Integrates directly into Slack via slash commands and message actions
 - 📝 **Professional Rewriting**: Optimized system prompt for workplace communication
 - 🎯 **Context Preservation**: Maintains original meaning while improving tone and structure
@@ -36,6 +36,10 @@ Diplomat helps you:
   - [Anthropic Claude](https://console.anthropic.com/)
   - [OpenAI GPT](https://platform.openai.com/)
   - [Google Gemini](https://ai.google.dev/)
+  - [xAI Grok](https://x.ai/)
+  - [Mistral AI](https://mistral.ai/)
+  - [DeepSeek](https://www.deepseek.com/)
+  - [MiniMax](https://www.minimaxi.com/)
 
 ## Installation
 
@@ -127,6 +131,12 @@ ANTHROPIC_API_KEY=your-anthropic-api-key
 OPENAI_API_KEY=your-openai-api-key
 GOOGLE_API_KEY=your-google-api-key
 
+# Additional providers
+XAI_API_KEY=your-xai-api-key
+MISTRAL_API_KEY=your-mistral-api-key
+DEEPSEEK_API_KEY=your-deepseek-api-key
+MINIMAX_API_KEY=your-minimax-api-key
+
 # Optional: Choose default model
 DEFAULT_MODEL=claude-sonnet-4-5-20250929
 
@@ -141,6 +151,10 @@ TEMPERATURE=0.7
 - **OpenAI**: `gpt-4-turbo-preview`
 - **Anthropic**: `claude-sonnet-4-5-20250929`
 - **Google**: `gemini-1.5-pro`
+- **xAI**: `grok-2-latest`, `grok-beta`
+- **Mistral**: `mistral-large-latest`, `mistral-medium-latest`, `mistral-small-latest`
+- **DeepSeek**: `deepseek-chat`, `deepseek-coder`
+- **MiniMax**: `abab6.5-chat`, `abab6.5s-chat`
 
 #### OpenRouter Models
 OpenRouter provides access to 200+ models through a single API key. Some popular options:
@@ -149,6 +163,7 @@ OpenRouter provides access to 200+ models through a single API key. Some popular
 - **Google**: `google/gemini-pro-1.5`
 - **Meta**: `meta-llama/llama-3.3-70b-instruct`
 - **Mistral**: `mistralai/mistral-large`
+- **Qwen**: `qwen/qwen-2.5-72b-instruct`, `qwen/qwq-32b-preview`
 - **And many more**: See [openrouter.ai/models](https://openrouter.ai/models) for the full list
 
 #### Using OpenRouter
