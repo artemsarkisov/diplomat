@@ -163,7 +163,7 @@ OpenRouter provides access to 200+ models through a single API key. Some popular
 - **Google**: `google/gemini-pro-1.5`
 - **Meta**: `meta-llama/llama-3.3-70b-instruct`
 - **Mistral**: `mistralai/mistral-large`
-- **Qwen**: `qwen/qwen-2.5-72b-instruct`, `qwen/qwq-32b-preview`
+- **Qwen**: `qwen/qwen-2.5-72b-instruct`
 - **And many more**: See [openrouter.ai/models](https://openrouter.ai/models) for the full list
 
 #### Using OpenRouter

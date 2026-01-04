@@ -49,7 +49,6 @@ export enum LLMModel {
 
   // Qwen models (via OpenRouter)
   QWEN_2_5_72B = "qwen/qwen-2.5-72b-instruct",
-  QWEN_QWQ_32B = "qwen/qwq-32b-preview",
 }
 
 /**
