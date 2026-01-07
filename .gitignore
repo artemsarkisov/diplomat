@@ -10,3 +10,4 @@ coverage/
 .obsidian/
 .claude/
 .mcp.json
+.workspace-configs.json

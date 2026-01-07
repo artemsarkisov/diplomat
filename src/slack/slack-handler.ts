@@ -1,22 +1,25 @@
 import { App } from "@slack/bolt";
-import { LLMProvider } from "../llm";
+import { LLMProvider, LLMProviderFactory, LLMConfig } from "../llm";
 import { SystemPromptManager } from "../prompt/system-prompt";
+import { getWorkspaceStorage } from "../storage";
+import { maskApiKey } from "../storage/encryption";
 
 /**
- * Handles Slack interactions for Diplomat
+ * Enhanced Slack handler with workspace-level configuration
  */
 export class SlackHandler {
   private app: App;
-  private llmProvider: LLMProvider;
+  private defaultLlmProvider: LLMProvider;
   private promptManager: SystemPromptManager;
+  private storage = getWorkspaceStorage();
 
   constructor(
     app: App,
-    llmProvider: LLMProvider,
+    defaultLlmProvider: LLMProvider,
     promptManager: SystemPromptManager
   ) {
     this.app = app;
-    this.llmProvider = llmProvider;
+    this.defaultLlmProvider = defaultLlmProvider;
     this.promptManager = promptManager;
     this.registerHandlers();
   }
@@ -25,43 +28,475 @@ export class SlackHandler {
    * Register all Slack command and event handlers
    */
   private registerHandlers(): void {
-    // Handle /diplomat slash command
-    this.app.command("/diplomat", async ({ command, ack, respond }) => {
-      await this.handleDiplomatCommand({ command, ack, respond });
+    // Handle /diplomat slash command with subcommands
+    this.app.command("/diplomat", async ({ command, ack, respond, client }) => {
+      await this.handleDiplomatCommand({ command, ack, respond, client });
     });
 
     // Handle message shortcuts (message actions)
     this.app.shortcut("rewrite_with_diplomat", async ({ shortcut, ack, client }) => {
       await this.handleMessageShortcut({ shortcut, ack, client });
     });
+
+    // Handle modal submissions
+    this.app.view("diplomat_setup_modal", async ({ ack, body, view, client }) => {
+      await this.handleSetupModalSubmission({ ack, body, view, client });
+    });
+  }
+
+  /**
+   * Check if user is workspace admin
+   */
+  private async isWorkspaceAdmin(userId: string, teamId: string, client: any): Promise<boolean> {
+    try {
+      const result = await client.users.info({ user: userId });
+      return result.user?.is_admin || result.user?.is_owner || false;
+    } catch (error) {
+      console.error("Error checking admin status:", error);
+      return false;
+    }
+  }
+
+  /**
+   * Get LLM provider for workspace (or fallback to default)
+   */
+  private async getProviderForWorkspace(
+    teamId: string,
+    enterpriseId?: string
+  ): Promise<LLMProvider> {
+    try {
+      const config = await this.storage.getConfig(teamId, enterpriseId);
+
+      if (!config) {
+        // No workspace config - use default provider
+        return this.defaultLlmProvider;
+      }
+
+      // Create provider from workspace config
+      const llmConfig: LLMConfig = {
+        model: (config.model || this.getDefaultModelForProvider(config.provider)) as any,
+        apiKey: config.apiKey,
+        maxTokens: 1000,
+        temperature: 0.7,
+      };
+
+      return LLMProviderFactory.createProvider(llmConfig);
+    } catch (error) {
+      console.error("Error getting workspace provider:", error);
+      return this.defaultLlmProvider;
+    }
+  }
+
+  /**
+   * Get default model for a provider
+   */
+  private getDefaultModelForProvider(provider: string): string {
+    const defaults: Record<string, string> = {
+      openrouter: "anthropic/claude-sonnet-4.5",
+      anthropic: "claude-sonnet-4-5-20250929",
+      openai: "gpt-4-turbo-preview",
+      google: "gemini-1.5-pro",
+      mistral: "mistral-large-latest",
+      xai: "grok-2-latest",
+      deepseek: "deepseek-chat",
+      minimax: "abab6.5-chat",
+    };
+
+    return defaults[provider] || "anthropic/claude-sonnet-4.5";
   }
 
   /**
    * Handle the /diplomat slash command
-   * Usage: /diplomat [message to rewrite]
    */
   private async handleDiplomatCommand({
     command,
     ack,
     respond,
+    client,
   }: {
     command: any;
     ack: any;
     respond: any;
+    client: any;
   }): Promise<void> {
+    try {
+      await ack();
+
+      const text = command.text.trim();
+      const parts = text.split(/\s+/);
+      const subcommand = parts[0]?.toLowerCase();
+
+      // Route to appropriate handler
+      if (subcommand === "setup") {
+        await this.handleSetupCommand({ command, respond, client });
+      } else if (subcommand === "status") {
+        await this.handleStatusCommand({ command, respond });
+      } else if (subcommand === "reset") {
+        await this.handleResetCommand({ command, respond, client });
+      } else {
+        // Default: reformulate message
+        await this.handleReformulateCommand({ command, respond, client });
+      }
+    } catch (error) {
+      console.error("[/diplomat] Error handling command:", error);
+      await respond({
+        text: `❌ Error: ${error}`,
+        response_type: "ephemeral",
+      });
+    }
+  }
+
+  /**
+   * Handle /diplomat setup command
+   */
+  private async handleSetupCommand({
+    command,
+    respond,
+    client,
+  }: {
+    command: any;
+    respond: any;
+    client: any;
+  }): Promise<void> {
+    const isAdmin = await this.isWorkspaceAdmin(command.user_id, command.team_id, client);
+
+    if (!isAdmin) {
+      await respond({
+        text: "❌ Only workspace admins can configure Diplomat. Please contact your workspace administrator.",
+        response_type: "ephemeral",
+      });
+      return;
+    }
+
+    // Open setup modal
+    try {
+      await client.views.open({
+        trigger_id: command.trigger_id,
+        view: {
+          type: "modal",
+          callback_id: "diplomat_setup_modal",
+          title: {
+            type: "plain_text",
+            text: "Configure Diplomat",
+          },
+          submit: {
+            type: "plain_text",
+            text: "Save",
+          },
+          blocks: [
+            {
+              type: "section",
+              text: {
+                type: "mrkdwn",
+                text: "*Configure AI Provider for your workspace*\n\nSelect the AI provider you want Diplomat to use and provide your API key.",
+              },
+            },
+            {
+              type: "divider",
+            },
+            {
+              type: "input",
+              block_id: "provider_block",
+              label: {
+                type: "plain_text",
+                text: "AI Provider",
+              },
+              element: {
+                type: "static_select",
+                action_id: "provider_select",
+                placeholder: {
+                  type: "plain_text",
+                  text: "Select a provider",
+                },
+                initial_option: {
+                  text: {
+                    type: "plain_text",
+                    text: "OpenRouter (Recommended)",
+                  },
+                  value: "openrouter",
+                },
+                options: [
+                  {
+                    text: {
+                      type: "plain_text",
+                      text: "OpenRouter (Recommended)",
+                    },
+                    value: "openrouter",
+                  },
+                  {
+                    text: {
+                      type: "plain_text",
+                      text: "Anthropic Claude",
+                    },
+                    value: "anthropic",
+                  },
+                  {
+                    text: {
+                      type: "plain_text",
+                      text: "OpenAI GPT",
+                    },
+                    value: "openai",
+                  },
+                  {
+                    text: {
+                      type: "plain_text",
+                      text: "Google Gemini",
+                    },
+                    value: "google",
+                  },
+                  {
+                    text: {
+                      type: "plain_text",
+                      text: "Mistral AI",
+                    },
+                    value: "mistral",
+                  },
+                  {
+                    text: {
+                      type: "plain_text",
+                      text: "xAI Grok",
+                    },
+                    value: "xai",
+                  },
+                  {
+                    text: {
+                      type: "plain_text",
+                      text: "DeepSeek",
+                    },
+                    value: "deepseek",
+                  },
+                  {
+                    text: {
+                      type: "plain_text",
+                      text: "MiniMax",
+                    },
+                    value: "minimax",
+                  },
+                ],
+              },
+            },
+            {
+              type: "input",
+              block_id: "api_key_block",
+              label: {
+                type: "plain_text",
+                text: "API Key",
+              },
+              element: {
+                type: "plain_text_input",
+                action_id: "api_key_input",
+                placeholder: {
+                  type: "plain_text",
+                  text: "Enter your API key",
+                },
+              },
+            },
+            {
+              type: "input",
+              block_id: "model_block",
+              optional: true,
+              label: {
+                type: "plain_text",
+                text: "Default Model (Optional)",
+              },
+              element: {
+                type: "plain_text_input",
+                action_id: "model_input",
+                placeholder: {
+                  type: "plain_text",
+                  text: "e.g., anthropic/claude-sonnet-4.5",
+                },
+              },
+            },
+            {
+              type: "context",
+              elements: [
+                {
+                  type: "mrkdwn",
+                  text: "🔒 Your API key will be encrypted and stored securely. It will never be displayed in Slack.",
+                },
+              ],
+            },
+          ],
+        },
+      });
+    } catch (error) {
+      console.error("Error opening setup modal:", error);
+      await respond({
+        text: "❌ Failed to open configuration modal. Please try again.",
+        response_type: "ephemeral",
+      });
+    }
+  }
+
+  /**
+   * Handle setup modal submission
+   */
+  private async handleSetupModalSubmission({
+    ack,
+    body,
+    view,
+    client,
+  }: {
+    ack: any;
+    body: any;
+    view: any;
+    client: any;
+  }): Promise<void> {
+    try {
+      const values = view.state.values;
+
+      const provider = values.provider_block.provider_select.selected_option.value;
+      const apiKey = values.api_key_block.api_key_input.value;
+      const model = values.model_block?.model_input?.value || undefined;
+
+      const teamId = body.team.id;
+      const enterpriseId = body.enterprise?.id;
+
+      // Validate API key format
+      if (!apiKey || apiKey.length < 10) {
+        await ack({
+          response_action: "errors",
+          errors: {
+            api_key_block: "Please enter a valid API key",
+          },
+        });
+        return;
+      }
+
+      // Acknowledge immediately
+      await ack();
+
+      // Save configuration
+      await this.storage.setConfig(teamId, provider, apiKey, model, enterpriseId);
+
+      // Send success message
+      await client.chat.postEphemeral({
+        channel: body.user.id,
+        user: body.user.id,
+        text: `✅ Diplomat has been configured successfully!\n\n*Provider:* ${provider}\n*Model:* ${model || "(default)"}\n\nAll workspace members can now use \`/diplomat\` to reformulate messages.`,
+      });
+
+      console.log(`✓ Workspace ${teamId} configured with provider: ${provider}`);
+    } catch (error) {
+      console.error("Error handling setup modal submission:", error);
+      await ack({
+        response_action: "errors",
+        errors: {
+          api_key_block: "Failed to save configuration. Please try again.",
+        },
+      });
+    }
+  }
+
+  /**
+   * Handle /diplomat status command
+   */
+  private async handleStatusCommand({
+    command,
+    respond,
+  }: {
+    command: any;
+    respond: any;
+  }): Promise<void> {
+    try {
+      const teamId = command.team_id;
+      const enterpriseId = command.enterprise_id;
+
+      const config = await this.storage.getConfigMetadata(teamId, enterpriseId);
+
+      if (!config) {
+        await respond({
+          text: "⚠️ Diplomat is not configured for this workspace.\n\nWorkspace admins can run `/diplomat setup` to configure an AI provider.",
+          response_type: "ephemeral",
+        });
+        return;
+      }
+
+      const maskedKey = maskApiKey(config.encryptedApiKey.substring(0, 20));
+
+      await respond({
+        text: `✅ *Diplomat Configuration Status*\n\n*Provider:* ${config.provider}\n*Model:* ${config.model || "(default)"}\n*API Key:* ${maskedKey}\n*Last Updated:* ${new Date(config.updatedAt).toLocaleString()}\n\n_Using workspace configuration_`,
+        response_type: "ephemeral",
+      });
+    } catch (error) {
+      console.error("Error handling status command:", error);
+      await respond({
+        text: "❌ Failed to retrieve configuration status.",
+        response_type: "ephemeral",
+      });
+    }
+  }
+
+  /**
+   * Handle /diplomat reset command
+   */
+  private async handleResetCommand({
+    command,
+    respond,
+    client,
+  }: {
+    command: any;
+    respond: any;
+    client: any;
+  }): Promise<void> {
+    const isAdmin = await this.isWorkspaceAdmin(command.user_id, command.team_id, client);
+
+    if (!isAdmin) {
+      await respond({
+        text: "❌ Only workspace admins can reset Diplomat configuration.",
+        response_type: "ephemeral",
+      });
+      return;
+    }
 
     try {
-      console.log(`[/diplomat] Command received from user ${command.user_id}`);
+      const teamId = command.team_id;
+      const enterpriseId = command.enterprise_id;
 
-      // Acknowledge the command immediately
-      await ack();
+      const existed = await this.storage.deleteConfig(teamId, enterpriseId);
+
+      if (existed) {
+        await respond({
+          text: "✅ Diplomat configuration has been reset. Run `/diplomat setup` to configure a new AI provider.",
+          response_type: "ephemeral",
+        });
+      } else {
+        await respond({
+          text: "⚠️ No configuration found to reset.",
+          response_type: "ephemeral",
+        });
+      }
+    } catch (error) {
+      console.error("Error handling reset command:", error);
+      await respond({
+        text: "❌ Failed to reset configuration.",
+        response_type: "ephemeral",
+      });
+    }
+  }
+
+  /**
+   * Handle reformulate command (default behavior)
+   */
+  private async handleReformulateCommand({
+    command,
+    respond,
+    client,
+  }: {
+    command: any;
+    respond: any;
+    client: any;
+  }): Promise<void> {
+    try {
+      console.log(`[/diplomat] Command received from user ${command.user_id}`);
 
       const userMessage = command.text.trim();
       console.log(`[/diplomat] Message: "${userMessage}"`);
 
       if (!userMessage) {
         await respond({
-          text: "Please provide a message to rewrite. Usage: `/diplomat [your message]`",
+          text: "Please provide a message to rewrite.\n\n*Usage:*\n• `/diplomat [your message]` - Reformulate a message\n• `/diplomat setup` - Configure AI provider (admin only)\n• `/diplomat status` - View configuration\n• `/diplomat reset` - Reset configuration (admin only)",
           response_type: "ephemeral",
         });
         return;
@@ -73,11 +508,26 @@ export class SlackHandler {
         response_type: "ephemeral",
       });
 
+      // Get provider for this workspace
+      const teamId = command.team_id;
+      const enterpriseId = command.enterprise_id;
+      const provider = await this.getProviderForWorkspace(teamId, enterpriseId);
+
+      // Check if using workspace config
+      const hasConfig = await this.storage.hasConfig(teamId, enterpriseId);
+
+      if (!hasConfig) {
+        await respond({
+          text: "⚠️ *Diplomat is not configured*\n\nThis workspace does not have an AI provider configured. Workspace admins can run `/diplomat setup` to configure one.\n\n_Using fallback configuration for now..._",
+          response_type: "ephemeral",
+        });
+      }
+
       // Get the reformulated message from the LLM
-      console.log(`[/diplomat] Calling LLM provider: ${this.llmProvider.name}`);
+      console.log(`[/diplomat] Calling LLM provider: ${provider.name}`);
       const startTime = Date.now();
       const systemPrompt = this.promptManager.getPrompt();
-      const reformulatedMessage = await this.llmProvider.generateResponse(
+      const reformulatedMessage = await provider.generateResponse(
         systemPrompt,
         userMessage
       );
@@ -86,7 +536,7 @@ export class SlackHandler {
 
       // Send the reformulated message back to the user
       await respond({
-        text: `*Original:*\n${userMessage}\n\n*Reformulated:*\n${reformulatedMessage}\n\n_Powered by ${this.llmProvider.name}_`,
+        text: `*Original:*\n${userMessage}\n\n*Reformulated:*\n${reformulatedMessage}\n\n_Powered by ${provider.name}_`,
         response_type: "ephemeral",
       });
       console.log(`[/diplomat] Response sent to user`);
@@ -111,17 +561,16 @@ export class SlackHandler {
     ack: any;
     client: any;
   }): Promise<void> {
-
     try {
-      // Acknowledge the shortcut request
       await ack();
 
       const messageText = shortcut.message?.text;
       const channelId = shortcut.channel?.id;
       const userId = shortcut.user?.id;
+      const teamId = shortcut.team?.id;
+      const enterpriseId = shortcut.enterprise?.id;
 
       if (!messageText) {
-        // Send ephemeral message if no text found
         if (channelId && userId) {
           await client.chat.postEphemeral({
             channel: channelId,
@@ -137,6 +586,18 @@ export class SlackHandler {
         return;
       }
 
+      // Check if workspace is configured
+      const hasConfig = await this.storage.hasConfig(teamId, enterpriseId);
+
+      if (!hasConfig) {
+        await client.chat.postEphemeral({
+          channel: channelId,
+          user: userId,
+          text: "⚠️ *Diplomat is not configured*\n\nThis workspace does not have an AI provider configured. Workspace admins can run `/diplomat setup` to configure one.",
+        });
+        return;
+      }
+
       // Send a loading message
       await client.chat.postEphemeral({
         channel: channelId,
@@ -144,9 +605,12 @@ export class SlackHandler {
         text: "✨ Reformulating your message...",
       });
 
+      // Get provider for this workspace
+      const provider = await this.getProviderForWorkspace(teamId, enterpriseId);
+
       // Get the reformulated message from the LLM
       const systemPrompt = this.promptManager.getPrompt();
-      const reformulatedMessage = await this.llmProvider.generateResponse(
+      const reformulatedMessage = await provider.generateResponse(
         systemPrompt,
         messageText
       );
@@ -155,7 +619,7 @@ export class SlackHandler {
       await client.chat.postEphemeral({
         channel: channelId,
         user: userId,
-        text: `*Original:*\n${messageText}\n\n*Reformulated:*\n${reformulatedMessage}\n\n_Powered by ${this.llmProvider.name}_`,
+        text: `*Original:*\n${messageText}\n\n*Reformulated:*\n${reformulatedMessage}\n\n_Powered by ${provider.name}_`,
       });
     } catch (error) {
       console.error("Error handling message shortcut:", error);
