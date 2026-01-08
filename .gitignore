@@ -11,3 +11,5 @@ coverage/
 .claude/
 .mcp.json
 .workspace-configs.json
+qa-review-*.md
+*-report.md
