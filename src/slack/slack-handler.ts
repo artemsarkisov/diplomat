@@ -45,6 +45,87 @@ export class SlackHandler {
   }
 
   /**
+   * Validate API key format for specific provider
+   */
+  private validateApiKeyFormat(provider: string, apiKey: string): { valid: boolean; error?: string } {
+    // Basic validation - all keys should be non-empty and reasonable length
+    if (!apiKey || apiKey.trim().length === 0) {
+      return { valid: false, error: "API key cannot be empty" };
+    }
+
+    if (apiKey.length < 10) {
+      return { valid: false, error: "API key is too short (minimum 10 characters)" };
+    }
+
+    if (apiKey.length > 512) {
+      return { valid: false, error: "API key is too long (maximum 512 characters)" };
+    }
+
+    // Provider-specific format validation
+    switch (provider) {
+      case "openai":
+        if (!apiKey.startsWith("sk-")) {
+          return { valid: false, error: "OpenAI API keys must start with 'sk-'" };
+        }
+        if (apiKey.length < 40) {
+          return { valid: false, error: "OpenAI API key appears to be invalid (too short)" };
+        }
+        break;
+
+      case "anthropic":
+        if (!apiKey.startsWith("sk-ant-")) {
+          return { valid: false, error: "Anthropic API keys must start with 'sk-ant-'" };
+        }
+        break;
+
+      case "google":
+        // Google API keys are typically 39 characters
+        if (apiKey.length < 30) {
+          return { valid: false, error: "Google API key appears to be invalid (too short)" };
+        }
+        break;
+
+      case "openrouter":
+        if (!apiKey.startsWith("sk-or-")) {
+          return { valid: false, error: "OpenRouter API keys must start with 'sk-or-'" };
+        }
+        break;
+
+      case "xai":
+        if (!apiKey.startsWith("xai-")) {
+          return { valid: false, error: "xAI API keys must start with 'xai-'" };
+        }
+        break;
+
+      case "mistral":
+        // Mistral keys are typically long alphanumeric strings
+        if (apiKey.length < 32) {
+          return { valid: false, error: "Mistral API key appears to be invalid (too short)" };
+        }
+        break;
+
+      case "deepseek":
+        if (!apiKey.startsWith("sk-")) {
+          return { valid: false, error: "DeepSeek API keys must start with 'sk-'" };
+        }
+        break;
+
+      case "minimax":
+        // MiniMax uses standard API key format
+        if (apiKey.length < 20) {
+          return { valid: false, error: "MiniMax API key appears to be invalid (too short)" };
+        }
+        break;
+
+      default:
+        // Unknown provider - basic validation only
+        console.warn(`Unknown provider: ${provider}, using basic validation`);
+    }
+
+    return { valid: true };
+  }
+
+  /**
    * Check if user is workspace admin
    */
   private async isWorkspaceAdmin(userId: string, teamId: string, client: any): Promise<boolean> {
@@ -53,9 +134,17 @@ export class SlackHandler {
       return result.user?.is_admin || result.user?.is_owner || false;
     } catch (error) {
       console.error("Error checking admin status:", error);
-      // For testing: Allow anyone if we can't check admin status
-      console.log("⚠️  Allowing access (admin check failed - add users:read scope in production)");
-      return true;
+
+      // Security: FAIL CLOSED - deny access if check fails
+      // Only bypass in explicit development mode
+      if (process.env.NODE_ENV === "development" && process.env.ALLOW_ADMIN_BYPASS === "true") {
+        console.warn("⚠️  DEVELOPMENT MODE: Allowing access despite admin check failure");
+        console.warn("⚠️  Make sure to add users:read scope in production!");
+        return true;
+      }
+
+      console.error("❌ Admin check failed - denying access. Ensure users:read scope is configured.");
+      return false;
     }
   }
 
@@ -356,11 +445,12 @@ export class SlackHandler {
       const enterpriseId = body.enterprise?.id;
 
       // Validate API key format
-      if (!apiKey || apiKey.length < 10) {
+      const validation = this.validateApiKeyFormat(provider, apiKey);
+      if (!validation.valid) {
         await ack({
           response_action: "errors",
           errors: {
-            api_key_block: "Please enter a valid API key",
+            api_key_block: validation.error || "Please enter a valid API key",
           },
         });
         return;

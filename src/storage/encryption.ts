@@ -21,16 +21,31 @@ function deriveKey(secret: string, salt: Buffer): Buffer {
  * Get or generate master encryption secret
  */
 function getMasterSecret(): string {
-  // In production, this should come from a secure environment variable
-  // For now, we'll use a consistent secret or generate one
+  // In production, ENCRYPTION_SECRET is REQUIRED
   if (process.env.ENCRYPTION_SECRET) {
     return process.env.ENCRYPTION_SECRET;
   }
 
-  // Generate a random secret if none exists (development only)
-  // In production, this MUST be set as an environment variable
-  console.warn("⚠️  ENCRYPTION_SECRET not set - using fallback. Set ENCRYPTION_SECRET in production!");
-  return process.env.FALLBACK_ENCRYPTION_SECRET || crypto.randomBytes(32).toString("hex");
+  // Security: Fail if encryption secret is not set in production
+  // Random secrets would cause data loss on restart
+  if (process.env.NODE_ENV === "production") {
+    throw new Error(
+      "ENCRYPTION_SECRET environment variable is required in production. " +
+        "Encrypted data cannot be recovered without a persistent secret."
+    );
+  }
+
+  // Development mode: Allow fallback with warning
+  if (process.env.FALLBACK_ENCRYPTION_SECRET) {
+    console.warn("⚠️  DEVELOPMENT MODE: Using FALLBACK_ENCRYPTION_SECRET");
+    return process.env.FALLBACK_ENCRYPTION_SECRET;
+  }
+
+  // Last resort for local development only
+  console.warn("⚠️  DEVELOPMENT MODE: Generating random encryption secret");
+  console.warn("⚠️  This will change on restart - encrypted data will be lost!");
+  console.warn("⚠️  Set ENCRYPTION_SECRET or FALLBACK_ENCRYPTION_SECRET for persistent encryption");
+  return crypto.randomBytes(32).toString("hex");
 }
 
 /**
