@@ -128,6 +128,47 @@ export class SlackHandler {
   }
 
   /**
+   * Validate user message for length and content safety
+   */
+  private validateUserMessage(message: string, userId?: string): { valid: boolean; error?: string } {
+    const trimmed = message.trim();
+
+    // Check for empty message
+    if (trimmed.length === 0) {
+      return { valid: false, error: "Message cannot be empty" };
+    }
+
+    // Check length limits (prevent resource exhaustion and excessive API costs)
+    const MAX_LENGTH = 4000;
+    if (trimmed.length > MAX_LENGTH) {
+      return {
+        valid: false,
+        error: `Message too long (${trimmed.length} characters). Maximum length is ${MAX_LENGTH} characters.`,
+      };
+    }
+
+    // Check for potential prompt injection patterns
+    // Log warnings but don't block (to avoid false positives)
+    const suspiciousPatterns = [
+      /ignore\s+(previous|all|above)\s+instructions?/i,
+      /system\s*:/i,
+      /new\s+instructions?:/i,
+      /disregard\s+(previous|all|above)/i,
+    ];
+
+    for (const pattern of suspiciousPatterns) {
+      if (pattern.test(trimmed)) {
+        console.warn(`⚠️  Potential prompt injection detected from user ${userId || "unknown"}`);
+        console.warn(`⚠️  Pattern matched: ${pattern}`);
+        // Don't block - just log for monitoring
+        break;
+      }
+    }
+
+    return { valid: true };
+  }
+
+  /**
    * Check if user is workspace admin
    */
   private async isWorkspaceAdmin(userId: string, teamId: string, client: any): Promise<boolean> {
@@ -586,11 +627,13 @@ export class SlackHandler {
       console.log(`[/diplomat] Command received from user ${command.user_id}`);
 
       const userMessage = command.text.trim();
-      console.log(`[/diplomat] Message: "${userMessage}"`);
+      console.log(`[/diplomat] Message: "${userMessage.substring(0, 100)}${userMessage.length > 100 ? '...' : ''}"`);
 
-      if (!userMessage) {
+      // Validate message
+      const validation = this.validateUserMessage(userMessage, command.user_id);
+      if (!validation.valid) {
         await respond({
-          text: "Please provide a message to rewrite.\n\n*Usage:*\n• `/diplomat [your message]` - Reformulate a message\n• `/diplomat setup` - Configure AI provider (admin only)\n• `/diplomat status` - View configuration\n• `/diplomat reset` - Reset configuration (admin only)",
+          text: `❌ ${validation.error}\n\n*Usage:*\n• \`/diplomat [your message]\` - Reformulate a message\n• \`/diplomat setup\` - Configure AI provider (admin only)\n• \`/diplomat status\` - View configuration\n• \`/diplomat reset\` - Reset configuration (admin only)`,
           response_type: "ephemeral",
         });
         return;
@@ -677,6 +720,17 @@ export class SlackHandler {
 
       if (!channelId || !userId) {
         console.error("Missing channel or user ID in shortcut");
+        return;
+      }
+
+      // Validate message
+      const validation = this.validateUserMessage(messageText, userId);
+      if (!validation.valid) {
+        await client.chat.postEphemeral({
+          channel: channelId,
+          user: userId,
+          text: `❌ ${validation.error}`,
+        });
         return;
       }
 
