@@ -1,4 +1,5 @@
 import * as crypto from "crypto";
+import { isProduction } from "../config/env-validator";
 
 /**
  * Encryption utilities for secure API key storage
@@ -28,7 +29,7 @@ function getMasterSecret(): string {
 
   // Security: Fail if encryption secret is not set in production
   // Random secrets would cause data loss on restart
-  if (process.env.NODE_ENV === "production") {
+  if (isProduction()) {
     throw new Error(
       "ENCRYPTION_SECRET environment variable is required in production. " +
         "Encrypted data cannot be recovered without a persistent secret."

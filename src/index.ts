@@ -1,5 +1,6 @@
 import { App } from "@slack/bolt";
 import { loadConfig, getApiKeyForModel } from "./config/config";
+import { validateEnvironment } from "./config/env-validator";
 import { LLMProviderFactory, LLMConfig } from "./llm";
 import { SystemPromptManager } from "./prompt/system-prompt";
 import { SlackHandler } from "./slack/slack-handler";
@@ -11,6 +12,9 @@ async function main() {
   console.log("🚀 Starting Diplomat...");
 
   try {
+    // Validate environment configuration first (critical for security)
+    validateEnvironment();
+
     // Load configuration
     const config = loadConfig();
     console.log(`✓ Configuration loaded`);

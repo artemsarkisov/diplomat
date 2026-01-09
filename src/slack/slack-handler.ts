@@ -4,6 +4,7 @@ import { SystemPromptManager } from "../prompt/system-prompt";
 import { getWorkspaceStorage } from "../storage";
 import { maskApiKey } from "../storage/encryption";
 import { safeLogError } from "../utils/safe-logger";
+import { isDevelopment } from "../config/env-validator";
 
 /**
  * Enhanced Slack handler with workspace-level configuration
@@ -138,7 +139,7 @@ export class SlackHandler {
 
       // Security: FAIL CLOSED - deny access if check fails
       // Only bypass in explicit development mode
-      if (process.env.NODE_ENV === "development" && process.env.ALLOW_ADMIN_BYPASS === "true") {
+      if (isDevelopment() && process.env.ALLOW_ADMIN_BYPASS === "true") {
         console.warn("⚠️  DEVELOPMENT MODE: Allowing access despite admin check failure");
         console.warn("⚠️  Make sure to add users:read scope in production!");
         return true;
