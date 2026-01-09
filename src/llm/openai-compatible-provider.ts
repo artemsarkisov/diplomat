@@ -1,5 +1,6 @@
 import OpenAI from "openai";
 import { LLMProvider, LLMConfig } from "./types";
+import { safeLogError } from "../utils/safe-logger";
 
 /**
  * Provider configuration for OpenAI-compatible APIs
@@ -51,8 +52,8 @@ export class OpenAICompatibleProvider implements LLMProvider {
 
       return content.trim();
     } catch (error) {
-      console.error(`${this.name} API error:`, error);
-      throw new Error(`${this.name} provider failed: ${error}`);
+      safeLogError(`${this.name} API error:`, error);
+      throw new Error(`${this.name} provider failed to generate response`);
     }
   }
 }

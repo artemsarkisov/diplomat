@@ -1,5 +1,6 @@
 import { GoogleGenerativeAI } from "@google/generative-ai";
 import { LLMProvider, LLMConfig } from "./types";
+import { safeLogError } from "../utils/safe-logger";
 
 /**
  * Google Gemini provider implementation
@@ -41,8 +42,8 @@ export class GoogleProvider implements LLMProvider {
 
       return text.trim();
     } catch (error) {
-      console.error("Google Gemini API error:", error);
-      throw new Error(`Google provider failed: ${error}`);
+      safeLogError("Google Gemini API error:", error);
+      throw new Error("Google provider failed to generate response");
     }
   }
 }

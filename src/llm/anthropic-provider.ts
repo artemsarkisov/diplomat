@@ -1,5 +1,6 @@
 import Anthropic from "@anthropic-ai/sdk";
 import { LLMProvider, LLMConfig } from "./types";
+import { safeLogError } from "../utils/safe-logger";
 
 /**
  * Anthropic Claude provider implementation
@@ -41,8 +42,8 @@ export class AnthropicProvider implements LLMProvider {
 
       return content.text.trim();
     } catch (error) {
-      console.error("Anthropic API error:", error);
-      throw new Error(`Anthropic provider failed: ${error}`);
+      safeLogError("Anthropic API error:", error);
+      throw new Error("Anthropic provider failed to generate response");
     }
   }
 }

@@ -3,6 +3,7 @@ import { LLMProvider, LLMProviderFactory, LLMConfig } from "../llm";
 import { SystemPromptManager } from "../prompt/system-prompt";
 import { getWorkspaceStorage } from "../storage";
 import { maskApiKey } from "../storage/encryption";
+import { safeLogError } from "../utils/safe-logger";
 
 /**
  * Enhanced Slack handler with workspace-level configuration
@@ -133,7 +134,7 @@ export class SlackHandler {
       const result = await client.users.info({ user: userId });
       return result.user?.is_admin || result.user?.is_owner || false;
     } catch (error) {
-      console.error("Error checking admin status:", error);
+      safeLogError("Error checking admin status:", error);
 
       // Security: FAIL CLOSED - deny access if check fails
       // Only bypass in explicit development mode
@@ -173,7 +174,7 @@ export class SlackHandler {
 
       return LLMProviderFactory.createProvider(llmConfig);
     } catch (error) {
-      console.error("Error getting workspace provider:", error);
+      safeLogError("Error getting workspace provider:", error);
       return this.defaultLlmProvider;
     }
   }
@@ -229,9 +230,9 @@ export class SlackHandler {
         await this.handleReformulateCommand({ command, respond, client });
       }
     } catch (error) {
-      console.error("[/diplomat] Error handling command:", error);
+      safeLogError("[/diplomat] Error handling command:", error);
       await respond({
-        text: `❌ Error: ${error}`,
+        text: "❌ An error occurred while processing your command. Please try again.",
         response_type: "ephemeral",
       });
     }
@@ -412,7 +413,7 @@ export class SlackHandler {
         },
       });
     } catch (error) {
-      console.error("Error opening setup modal:", error);
+      safeLogError("Error opening setup modal:", error);
       await respond({
         text: "❌ Failed to open configuration modal. Please try again.",
         response_type: "ephemeral",
@@ -471,7 +472,7 @@ export class SlackHandler {
 
       console.log(`✓ Workspace ${teamId} configured with provider: ${provider}`);
     } catch (error) {
-      console.error("Error handling setup modal submission:", error);
+      safeLogError("Error handling setup modal submission:", error);
       await ack({
         response_action: "errors",
         errors: {
@@ -512,9 +513,9 @@ export class SlackHandler {
         response_type: "ephemeral",
       });
     } catch (error) {
-      console.error("Error handling status command:", error);
+      safeLogError("Error handling status command:", error);
       await respond({
-        text: "❌ Failed to retrieve configuration status.",
+        text: "❌ Failed to retrieve configuration status. Please try again.",
         response_type: "ephemeral",
       });
     }
@@ -560,9 +561,9 @@ export class SlackHandler {
         });
       }
     } catch (error) {
-      console.error("Error handling reset command:", error);
+      safeLogError("Error handling reset command:", error);
       await respond({
-        text: "❌ Failed to reset configuration.",
+        text: "❌ Failed to reset configuration. Please try again.",
         response_type: "ephemeral",
       });
     }
@@ -633,9 +634,9 @@ export class SlackHandler {
       });
       console.log(`[/diplomat] Response sent to user`);
     } catch (error) {
-      console.error("[/diplomat] Error handling command:", error);
+      safeLogError("[/diplomat] Error reformulating message:", error);
       await respond({
-        text: `❌ Failed to reformulate message: ${error}`,
+        text: "❌ Failed to reformulate message. Please try again or contact support.",
         response_type: "ephemeral",
       });
     }
@@ -714,7 +715,7 @@ export class SlackHandler {
         text: `*Original:*\n${messageText}\n\n*Reformulated:*\n${reformulatedMessage}\n\n_Powered by ${provider.name}_`,
       });
     } catch (error) {
-      console.error("Error handling message shortcut:", error);
+      safeLogError("Error handling message shortcut:", error);
       const channelId = shortcut.channel?.id;
       const userId = shortcut.user?.id;
 
@@ -723,10 +724,10 @@ export class SlackHandler {
           await client.chat.postEphemeral({
             channel: channelId,
             user: userId,
-            text: `❌ Failed to reformulate message: ${error}`,
+            text: "❌ Failed to reformulate message. Please try again or contact support.",
           });
         } catch (sendError) {
-          console.error("Failed to send error message:", sendError);
+          safeLogError("Failed to send error message:", sendError);
         }
       }
     }

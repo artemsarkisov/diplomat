@@ -1,5 +1,6 @@
 import OpenAI from "openai";
 import { LLMProvider, LLMConfig } from "./types";
+import { safeLogError } from "../utils/safe-logger";
 
 /**
  * OpenRouter provider implementation
@@ -44,8 +45,8 @@ export class OpenRouterProvider implements LLMProvider {
 
       return content.trim();
     } catch (error) {
-      console.error("OpenRouter API error:", error);
-      throw new Error(`OpenRouter provider failed: ${error}`);
+      safeLogError("OpenRouter API error:", error);
+      throw new Error("OpenRouter provider failed to generate response");
     }
   }
 }

@@ -2,6 +2,7 @@ import * as fs from "fs";
 import * as path from "path";
 import { WorkspaceConfig, DecryptedWorkspaceConfig } from "./types";
 import { encryptApiKey, decryptApiKey } from "./encryption";
+import { safeLogError } from "../utils/safe-logger";
 
 /**
  * Simple file-based storage for workspace configurations
@@ -35,7 +36,7 @@ export class WorkspaceStorage {
         console.log("✓ No existing workspace configurations found");
       }
     } catch (error) {
-      console.error("Failed to load workspace configurations:", error);
+      safeLogError("Failed to load workspace configurations:", error);
       // Don't throw - start with empty configs
     }
   }
@@ -48,7 +49,7 @@ export class WorkspaceStorage {
       const data = Object.fromEntries(this.configs);
       fs.writeFileSync(this.storagePath, JSON.stringify(data, null, 2), "utf8");
     } catch (error) {
-      console.error("Failed to save workspace configurations:", error);
+      safeLogError("Failed to save workspace configurations:", error);
       throw new Error("Failed to save workspace configuration");
     }
   }
