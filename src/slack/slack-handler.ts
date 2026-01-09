@@ -264,7 +264,7 @@ export class SlackHandler {
       if (subcommand === "setup") {
         await this.handleSetupCommand({ command, respond, client });
       } else if (subcommand === "status") {
-        await this.handleStatusCommand({ command, respond });
+        await this.handleStatusCommand({ command, respond, client });
       } else if (subcommand === "reset") {
         await this.handleResetCommand({ command, respond, client });
       } else {
@@ -530,28 +530,43 @@ export class SlackHandler {
   private async handleStatusCommand({
     command,
     respond,
+    client,
   }: {
     command: any;
     respond: any;
+    client: any;
   }): Promise<void> {
     try {
       const teamId = command.team_id;
       const enterpriseId = command.enterprise_id;
+      const userId = command.user_id;
 
       const config = await this.storage.getConfigMetadata(teamId, enterpriseId);
 
       if (!config) {
         await respond({
-          text: "⚠️ Diplomat is not configured for this workspace.\n\nWorkspace admins can run `/diplomat setup` to configure an AI provider.",
+          text: "⚠️ Diplomat is not configured for this workspace.\n\nWorkspace admins can run \`/diplomat setup\` to configure an AI provider.",
           response_type: "ephemeral",
         });
         return;
       }
 
-      const maskedKey = maskApiKey(config.encryptedApiKey.substring(0, 20));
+      // Check if user is admin to determine if API key should be shown
+      const isAdmin = await this.isWorkspaceAdmin(userId, teamId, client);
+
+      // Build response text
+      let responseText = `✅ *Diplomat Configuration Status*\n\n*Provider:* ${config.provider}\n*Model:* ${config.model || "(default)"}`;
+
+      // Only show API key to workspace admins
+      if (isAdmin) {
+        const maskedKey = maskApiKey(config.encryptedApiKey.substring(0, 20));
+        responseText += `\n*API Key:* ${maskedKey}`;
+      }
+
+      responseText += `\n*Last Updated:* ${new Date(config.updatedAt).toLocaleString()}\n\n_Using workspace configuration_`;
 
       await respond({
-        text: `✅ *Diplomat Configuration Status*\n\n*Provider:* ${config.provider}\n*Model:* ${config.model || "(default)"}\n*API Key:* ${maskedKey}\n*Last Updated:* ${new Date(config.updatedAt).toLocaleString()}\n\n_Using workspace configuration_`,
+        text: responseText,
         response_type: "ephemeral",
       });
     } catch (error) {
