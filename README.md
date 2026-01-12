@@ -10,6 +10,8 @@
 - 🎯 **Context Preservation**: Maintains original meaning while improving tone and structure
 - ⚙️ **Customizable**: Adjustable system prompt and model selection
 - 🔌 **OpenRouter Integration**: Access any model with a single API key
+- 🏢 **Workspace Configuration**: Per-workspace AI provider setup with encrypted API key storage
+- 🔒 **Security First**: Input validation, error sanitization, and admin-only sensitive commands
 
 ## How It Works
 
@@ -114,6 +116,26 @@ Diplomat helps you:
 
 ## Configuration
 
+Diplomat supports two configuration methods:
+
+### Method 1: Workspace Configuration (Recommended for Teams)
+
+Workspace admins can configure AI providers directly in Slack using `/diplomat setup`. This:
+- Stores encrypted API keys per workspace
+- Allows different workspaces to use different providers
+- Requires no `.env` file changes for each workspace
+- Uses AES-256-GCM encryption for API key storage
+
+**Setup:**
+1. Install Diplomat in your Slack workspace
+2. As a workspace admin, run `/diplomat setup`
+3. Choose your AI provider and enter your API key
+4. Optionally specify a model
+
+**Security Note:** API keys are encrypted at rest and only visible to workspace admins. Regular users cannot view or modify workspace configuration.
+
+### Method 2: Environment Variables (Local Development)
+
 Edit the `.env` file with your credentials:
 
 ```bash
@@ -121,6 +143,9 @@ Edit the `.env` file with your credentials:
 SLACK_BOT_TOKEN=xoxb-your-bot-token
 SLACK_SIGNING_SECRET=your-signing-secret
 SLACK_APP_TOKEN=xapp-your-app-token
+
+# Encryption Secret (required for workspace configuration)
+ENCRYPTION_SECRET=your-256-bit-secret-key
 
 # At least one LLM API key is required
 # Option 1: Use OpenRouter (recommended - access to all models with one key)
@@ -144,6 +169,8 @@ DEFAULT_MODEL=claude-sonnet-4-5-20250929
 MAX_TOKENS=1000
 TEMPERATURE=0.7
 ```
+
+**Configuration Priority:** Workspace configuration takes precedence over `.env` settings. If no workspace configuration exists, Diplomat falls back to `.env` variables.
 
 ### Supported Models
 
@@ -209,6 +236,8 @@ npm start
 
 ### Using in Slack
 
+#### Message Reformulation
+
 **Slash Command:**
 ```
 /diplomat I need this done asap!! What's the holdup??
@@ -218,6 +247,38 @@ npm start
 1. Right-click on any message in Slack
 2. Select "Rewrite with Diplomat"
 3. Receive the reformulated version privately
+
+#### Workspace Configuration (Admin Only)
+
+**Setup Configuration:**
+```
+/diplomat setup
+```
+Opens a modal where workspace admins can:
+- Select an AI provider (OpenRouter, Anthropic, OpenAI, Google, etc.)
+- Enter the API key (encrypted before storage)
+- Optionally specify a model
+
+**View Current Configuration:**
+```
+/diplomat status
+```
+Shows:
+- Current provider and model
+- Masked API key (admin only)
+- Last updated timestamp
+
+**Reset Configuration:**
+```
+/diplomat reset
+```
+Removes workspace configuration and falls back to `.env` settings. Admin-only command.
+
+**Security Notes:**
+- All configuration commands require workspace admin permissions
+- API keys are encrypted with AES-256-GCM before storage
+- Regular users can only use the message reformulation feature
+- Input is validated (max 4000 characters, prompt injection detection)
 
 ## Development Commands
 
@@ -263,6 +324,35 @@ The default system prompt is optimized for workplace message reformulation. It f
 
 The full system prompt can be found in `src/prompt/system-prompt.ts`.
 
+## Security Features
+
+Diplomat implements multiple security layers to protect sensitive data and prevent abuse:
+
+### Input Validation
+- **Message length limits**: Maximum 4000 characters to prevent resource exhaustion
+- **Empty message detection**: Rejects blank or whitespace-only inputs
+- **Prompt injection detection**: Logs suspicious patterns (e.g., "ignore previous instructions")
+- **Content validation**: Validates message format before processing
+
+### API Key Protection
+- **Encrypted storage**: AES-256-GCM encryption for workspace API keys at rest
+- **Admin-only visibility**: Only workspace admins can view masked API keys
+- **Secure logging**: API keys automatically redacted from all log outputs
+- **Never transmitted**: Keys encrypted before storage, decrypted only for API calls
+
+### Production Security
+- **Environment validation**: Strict checks prevent development bypasses in production
+- **Encryption secret enforcement**: Fails fast if `ENCRYPTION_SECRET` not set in production
+- **Error message sanitization**: Generic user-facing errors, detailed server-side logs
+- **Admin permission checks**: Sensitive commands restricted to workspace admins
+
+### Best Practices
+- Generate strong encryption secrets: `openssl rand -base64 32`
+- Rotate API keys periodically
+- Review workspace configuration regularly with `/diplomat status`
+- Monitor logs for prompt injection attempts
+- Use workspace configuration for production, `.env` for local development
+
 ## Troubleshooting
 
 **"Missing required environment variables"**
@@ -294,6 +384,17 @@ The full system prompt can be found in `src/prompt/system-prompt.ts`.
 - For OpenRouter models, ensure the format is `provider/model-name` (with a `/`)
 - Check [openrouter.ai/models](https://openrouter.ai/models) for available models
 - Ensure the model is added to `LLMModel` enum in `src/llm/types.ts`
+
+**Workspace configuration issues:**
+- **"Only workspace admins can use this command"**: `/diplomat setup`, `/diplomat status`, and `/diplomat reset` are admin-only
+- **"Encryption secret not configured"**: Set `ENCRYPTION_SECRET` in `.env` (generate with `openssl rand -base64 32`)
+- **"Failed to save workspace configuration"**: Check server logs for encryption errors, verify `ENCRYPTION_SECRET` is set
+- **"No workspace configuration found"**: Run `/diplomat setup` first, or ensure `.env` has API keys for fallback
+
+**Security validation errors:**
+- **"Message too long"**: Messages must be under 4000 characters
+- **"Invalid message content"**: Check for empty or whitespace-only messages
+- **Production deployment failures**: Ensure `ENCRYPTION_SECRET` is set and `ALLOW_ADMIN_BYPASS` is not enabled in production
 
 ## Future Enhancements (V2+)
 
